@@ -3,9 +3,11 @@ import { ArrowRight, LockKeyhole, UserRound, Eye, EyeOff } from "lucide-react";
 import { api } from "@/lib/client";
 export default function Login({
   setup,
+  invite,
   refresh,
 }: {
   setup: boolean;
+  invite?: boolean;
   refresh: () => Promise<void>;
 }) {
   const [busy, wait] = useState(false),
@@ -52,7 +54,7 @@ export default function Login({
             <h2>{setup ? "创建私人空间" : "欢迎回来"}</h2>
             <p>
               {setup
-                ? "首次使用，为自己设置唯一的本地账号。"
+                ? "首次使用，为自己设置唯一的私人账号。"
                 : "登录后继续上次的记录。"}
             </p>
           </div>
@@ -104,6 +106,18 @@ export default function Login({
                   placeholder="再输入一次"
                 />
               </span>
+            </label>
+          )}
+          {setup && invite && (
+            <label>
+              初始化码
+              <input
+                type="password"
+                name="invite"
+                required
+                autoComplete="off"
+                placeholder="仅首次使用，见服务器部署信息"
+              />
             </label>
           )}
           {error && (

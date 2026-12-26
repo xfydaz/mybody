@@ -1,6 +1,6 @@
 # 我的小屋 · Personal Hub
 
-供单人使用的中文本地工作空间。当前版本使用 Next.js、TypeScript、Tailwind CSS、Lucide、Tiptap、dnd-kit 和 Sharp。SQLite 通过 Node 内置驱动连接，Drizzle 构建列表查询，写入使用参数化 SQL。默认只监听 IPv4 本机回环地址，不要将这一版直接暴露到公网。
+供单人使用的中文本地工作空间。当前版本使用 Next.js、TypeScript、Tailwind CSS、Lucide、Tiptap、dnd-kit 和 Sharp。SQLite 通过 Node 内置驱动连接，Drizzle 构建列表查询，写入使用参数化 SQL。默认只监听 IPv4 本机回环地址。服务器模式需单独设置 HTTPS 反向代理、域名和初始化码。
 
 ## Windows 快速开始
 
@@ -27,7 +27,22 @@
 - 在首页或「系统设置」中点「载入示例」，体验 8 个网址、4 个项目、3 条待办、1 条日程、1 篇笔记和 1 篇日记。「清除示例」保留自己创建的内容、修改过的示例及个人记录仍关联的项目。
 - 网址和项目支持切换卡片与列表、分类筛选和标签搜索。分类自动分色。可在「系统设置」切换四种标签样式和动态效果。
 
-这一版定位为本地首版。暂未实现双重认证、日记二次解锁、自动备份、系统通知、书签导入与网页抓取、周日历、复杂自定义字段、跨设备同步及服务器部署。没有采购或独立文件管理。支持 Web App 清单，仍需保持本机服务运行。
+暂未实现双重认证、日记二次解锁、自动备份、系统通知、书签导入与网页抓取、周日历、复杂自定义字段、本地与服务器间自动同步。没有采购或独立文件管理。支持 Web App 清单，需要保持服务运行。
+
+## 手机写作和动态首页
+
+打开笔记或日记，点日期或右上方的设置图标可修改分类、项目、心情和标签，切换 Markdown、导出或查看版本。标题栏按回车进入正文。向上滑动浏览长文，在文末点顶部向上箭头回到开头，再点向下箭头返回原位。草稿存储在当前服务的数据库里，退出时点放弃会删除草稿，正式保存请点右上角「保存」。
+
+小屋根据设备时间切换日景、晨昏和夜景。设置中的动态效果开关和系统的「减少动态效果」都能关闭循环动画。
+
+## Ubuntu 服务器
+
+适用于带 systemd 的 Ubuntu，使用独立账号、Node 24 运行时、SQLite 和现有 Nginx。先确认专用子域名解析、80/443 防火墙、TLS 证书和 3210 端口占用情况。不要在公网开放 3210 或 Ollama 端口。服务器与个人电脑的数据目录互相独立，服务器上的 Ollama 也不会自动连接个人电脑。
+
+1. 在可信代码目录内执行 `sudo bash deploy/ubuntu.sh home.example.com`，将示例域名换成真实域名。脚本需要 curl、openssl、xz-utils、iproute2。它会安装到 /opt/mybody，设置 mybody.service 并在 127.0.0.1:3210 启动。再次执行会先构建，再备份已有数据库和图片，切换版本并检查上游服务。
+2. 在该子域名专属的 Nginx HTTPS server 块中引入 deploy/nginx-location.conf 的内容，使用对应证书并将 HTTP 跳转到 HTTPS。脚本本身不会修改其他站点、DNS、证书或防火墙。执行 `sudo nginx -t && sudo systemctl reload nginx` 并验证网站和 /api/state。
+3. 仅首次在服务器私密终端运行 `sudo grep '^HUB_SETUP_CODE=' /etc/mybody/server.env`，将等号后的初始化码填入 HTTPS 注册页。不要把它发到聊天或提交到 GitHub。创建首个账号后注册关闭。
+4. 服务数据保存在 /var/lib/mybody。备份目录是 /var/lib/mybody/backups。请另行保管 /etc/mybody/server.env 和 API 密钥文件。查看运行日志可用 `sudo journalctl -u mybody -n 50`。服务器变量 HUB_ORIGIN 是不带尾斜杠的完整 HTTPS 来源地址。
 
 ## 备份和恢复
 

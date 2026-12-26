@@ -45,6 +45,7 @@ import { Calendar } from "@/components/Calendar";
 import Login from "@/components/Login";
 import { Palette, Category, Tags, styles } from "@/components/Tags";
 import { Shelf, Shortcut, ProjectMini } from "@/components/Shelf";
+import { Cottage } from "@/components/Cottage";
 import { Clock } from "@/components/Clock";
 import { BookDashed } from "lucide-react";
 import Assistant from "@/components/Assistant";
@@ -147,6 +148,7 @@ export default function Page() {
     flash("已移入回收站");
   };
   const open = (v: Entry) => {
+    notify("");
     create(false);
     if (v.kind === "chat") {
       nav("chat");
@@ -251,7 +253,10 @@ export default function Page() {
         )}
       </div>
     );
-  if (!data.user) return <Login setup={!!data.setup} refresh={refresh} />;
+  if (!data.user)
+    return (
+      <Login invite={data.invite} setup={!!data.setup} refresh={refresh} />
+    );
   const user = data.user,
     site = prefs.site || "我的小屋";
   const logout = () =>
@@ -813,14 +818,7 @@ export default function Page() {
                         : "今天的时间，留给想做的事。"}
                     </p>
                   </div>
-                  <img
-                    src={
-                      prefs.motion === false
-                        ? "/cottage.svg"
-                        : "/cottage-live.svg"
-                    }
-                    alt=""
-                  />
+                  <Cottage />
                 </div>
                 <Assistant {...assistantProps} compact expand={open} />
                 {(!items.length || hasExamples) && !dismiss && (

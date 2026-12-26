@@ -61,11 +61,20 @@ async function handle(
     const [op, id] = (await ctx.params).route;
     const post = req.method === "POST",
       host = req.headers.get("host") || "";
-    if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host))
+    const origin = process.env.HUB_ORIGIN;
+    if (origin) {
+      if (
+        !/^https:\/\/[a-z0-9.-]+$/.test(origin) ||
+        origin !== "https://" + host ||
+        req.headers.get("x-forwarded-proto") !== "https"
+      )
+        throw new Problem("需要通过已配置的 HTTPS 域名访问", 403);
+    } else if (!/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(host)) {
       throw new Problem("仅允许本机访问", 403);
+    }
     if (
       post &&
-      (req.headers.get("origin") !== "http://" + host ||
+      (req.headers.get("origin") !== (origin || "http://" + host) ||
         req.headers.get("x-hub") !== "1")
     )
       throw new Problem("来源校验失败", 403);
@@ -79,7 +88,11 @@ async function handle(
         .prepare("SELECT 1 FROM sessions WHERE hash=? AND expires>?")
         .get(token, Date.now());
     if (!post && op === "state") {
-      if (!signed) return json({ setup: !user });
+      if (!signed)
+        return json({
+          setup: !user,
+          ...(!user && origin ? { invite: true } : {}),
+        });
       const dir = join(root, "backups");
       const backups = existsSync(dir)
         ? readdirSync(dir)
@@ -109,6 +122,20 @@ async function handle(
       attempts.push(Date.now());
       if (op === "setup") {
         if (user) throw new Problem("已完成初始化", 409);
+        if (origin) {
+          const code = process.env.HUB_SETUP_CODE;
+          if (
+            !code ||
+            code.length < 24 ||
+            typeof raw.invite !== "string" ||
+            !timingSafeEqual(
+              Buffer.from(digest(raw.invite.trim())),
+              Buffer.from(digest(code)),
+            )
+          ) {
+            throw new Problem("请填写服务器生成的初始化码", 403);
+          }
+        }
         sql
           .prepare("INSERT INTO owner(id,name,pass) VALUES (1,?,?)")
           .run(name, secret(password));
@@ -137,6 +164,7 @@ async function handle(
       const res = json({ ok: true });
       res.cookies.set("hub", key, {
         path: "/",
+        secure: !!origin,
         httpOnly: true,
         sameSite: "strict",
         maxAge: ttl,
@@ -235,7 +263,13 @@ async function handle(
     if (op === "logout") {
       sql.prepare("DELETE FROM sessions WHERE hash=?").run(token);
       const r = json({ ok: true });
-      r.cookies.delete("hub");
+      r.cookies.set("hub", "", {
+        secure: !!origin,
+        httpOnly: true,
+        path: "/",
+        sameSite: "strict",
+        maxAge: 0,
+      });
       return r;
     }
     if (op === "backup") return json({ stamp: snapshot(root) });

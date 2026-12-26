@@ -1,5 +1,6 @@
 "use client";
-import { useEditor, EditorContent } from "@tiptap/react";
+import { useEffect, type RefObject } from "react";
+import { useEditor, EditorContent, type Editor } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import { Markdown } from "@tiptap/markdown";
 import Image from "@tiptap/extension-image";
@@ -16,8 +17,12 @@ import {
 export default function Rich({
   value,
   onChange,
+  instance,
+  extra,
 }: {
   value: string;
+  instance?: RefObject<Editor | null>;
+  extra?: React.ReactNode;
   onChange: (text: string) => void;
 }) {
   const ed = useEditor({
@@ -29,12 +34,32 @@ export default function Rich({
     content: value,
     contentType: "markdown",
     immediatelyRender: false,
+    editorProps: {
+      attributes: {
+        role: "textbox",
+        "aria-label": "正文",
+        "aria-multiline": "true",
+      },
+      scrollMargin: 24,
+      scrollThreshold: 14,
+    },
     onUpdate: ({ editor }) => onChange(editor.getMarkdown()),
   });
+  useEffect(() => {
+    if (!instance) return;
+    instance.current = ed;
+    return () => {
+      instance.current = null;
+    };
+  }, [ed, instance]);
   return (
     <div className="rich">
       {ed && (
-        <div className="flex gap-1 flex-wrap">
+        <div
+          className="format-row flex gap-1 flex-wrap"
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {extra}
           {[Bold, Italic, Heading2, List, Quote, Code2, Undo, Redo].map(
             (Icon, i) => (
               <button
@@ -75,7 +100,7 @@ export default function Rich({
           )}
         </div>
       )}
-      <EditorContent editor={ed} />
+      <EditorContent className="rich-body" editor={ed} />
     </div>
   );
 }

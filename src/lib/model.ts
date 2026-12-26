@@ -62,6 +62,7 @@ export type Preferences = {
 export type State = {
   user?: string;
   setup?: boolean;
+  invite?: boolean;
   items?: Entry[];
   examples?: string[];
   colors?: Record<string, number>;

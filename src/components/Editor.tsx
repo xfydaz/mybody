@@ -1,4 +1,5 @@
 "use client";
+import Writer from "./Writer";
 import { Tags, Category } from "./Tags";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -50,6 +51,7 @@ export default function Editor({
   const patch = (p: Partial<Entry>) => set((old) => ({ ...old, ...p }));
   const queue = useRef(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const imageHandler = useRef<((url: string) => void) | null>(null);
   const imageInput = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (!rich) return;
@@ -118,6 +120,291 @@ export default function Editor({
   const groups = Array.from(
     new Set(all.filter((a) => a.kind === k && a.group).map((x) => x.group)),
   );
+  const fields = (
+    <div className="pair">
+      {["task", "diary", "event", "project"].includes(k) && (
+        <label>
+          {k === "project" ? "截止日期" : "日期"}
+          <input
+            type="date"
+            required={k === "event" || k === "diary"}
+            value={v.date}
+            onChange={(e) => patch({ date: e.target.value })}
+          />
+        </label>
+      )}
+      {["task", "event"].includes(k) && (
+        <>
+          <label>
+            时间
+            <input
+              type="time"
+              value={v.time}
+              onChange={(e) => patch({ time: e.target.value })}
+            />
+          </label>
+          <label>
+            重复
+            <select
+              value={v.repeat}
+              onChange={(e) => patch({ repeat: e.target.value })}
+            >
+              <option value="">不重复</option>
+              {["每天", "每周", "每月"].map((a) => (
+                <option key={a}>{a}</option>
+              ))}
+            </select>
+          </label>
+        </>
+      )}
+      {k === "task" && (
+        <label>
+          优先级
+          <select
+            value={v.priority}
+            onChange={(e) => patch({ priority: e.target.value })}
+          >
+            <option>普通</option>
+            <option>重要</option>
+            <option>紧急</option>
+          </select>
+        </label>
+      )}
+      {k === "diary" && (
+        <>
+          <label>
+            心情
+            <input
+              value={v.mood}
+              placeholder="今天感觉怎样"
+              onChange={(e) => patch({ mood: e.target.value })}
+            />
+          </label>
+          <label>
+            天气
+            <input
+              value={v.weather}
+              onChange={(e) => patch({ weather: e.target.value })}
+            />
+          </label>
+        </>
+      )}
+      {k === "project" && (
+        <>
+          <label>
+            进度 · {v.progress}%
+            <input
+              type="range"
+              min="0"
+              max="100"
+              value={v.progress}
+              onChange={(e) => patch({ progress: +e.target.value })}
+            />
+          </label>
+          {["后台地址", "代码仓库"].map((a) => (
+            <label key={a}>
+              {a}
+              <input
+                type="url"
+                value={v.extra[a] || ""}
+                onChange={(e) =>
+                  patch({ extra: { ...v.extra, [a]: e.target.value } })
+                }
+              />
+            </label>
+          ))}
+        </>
+      )}
+      {k !== "project" && (
+        <label>
+          关联项目
+          <select
+            value={v.project}
+            onChange={(e) => patch({ project: e.target.value })}
+          >
+            <option value="">不关联</option>
+            {all
+              .filter((x) => x.kind === "project")
+              .map((x) => (
+                <option key={x.id} value={x.id}>
+                  {x.title}
+                </option>
+              ))}
+          </select>
+        </label>
+      )}
+      {k === "custom" ? (
+        <label>
+          所属栏目
+          <select
+            required
+            value={v.group}
+            onChange={(e) => patch({ group: e.target.value, extra: {} })}
+          >
+            <option value="">请选择</option>
+            {Object.keys(prefs.fields || {}).map((g) => (
+              <option key={g}>{g}</option>
+            ))}
+          </select>
+        </label>
+      ) : (
+        <label>
+          {k === "image" ? "相册" : "分类"}
+          <input
+            list="groups"
+            value={v.group}
+            onChange={(e) => patch({ group: e.target.value })}
+          />
+          <datalist id="groups">
+            {groups.map((a) => (
+              <option key={a}>{a}</option>
+            ))}
+          </datalist>
+          {v.group && <Category name={v.group} />}
+        </label>
+      )}
+      <label>
+        标签
+        <input
+          placeholder="空格、逗号或顿号分开"
+          value={v.tags}
+          onChange={(e) => patch({ tags: e.target.value })}
+        />
+        <Tags value={v.tags} style={prefs.tagStyle} />
+      </label>
+      {k === "custom" &&
+        prefs.fields?.[v.group]?.map((a) => (
+          <label key={a}>
+            {a}
+            <input
+              value={v.extra[a] || ""}
+              onChange={(e) =>
+                patch({ extra: { ...v.extra, [a]: e.target.value } })
+              }
+            />
+          </label>
+        ))}
+    </div>
+  );
+  const tools = (
+    <>
+      {rich && (
+        <div className="flex gap-3 items-center flex-wrap">
+          <b>正文</b>
+          <button className="chip" type="button" onClick={() => toggle(!raw)}>
+            {raw ? "富文本编辑" : "Markdown"}
+          </button>
+          <button
+            type="button"
+            title="插入图片"
+            onClick={() => imageInput.current?.click()}
+          >
+            <ImagePlus /> 插入图片
+          </button>
+          <input
+            type="file"
+            hidden
+            ref={imageInput}
+            accept="image/jpeg,image/png,image/webp"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (!f) return;
+              run(async () => {
+                wait(true);
+                try {
+                  const data = new FormData();
+                  data.append("photo", f);
+                  const pic = await api("upload", data);
+                  if (imageHandler.current) imageHandler.current(photo(pic.id));
+                  else {
+                    set((old) => ({
+                      ...old,
+                      body: old.body + "\n\n![插图](" + photo(pic.id) + ")\n",
+                    }));
+                    tick((n) => n + 1);
+                  }
+                  await refresh();
+                } finally {
+                  wait(false);
+                }
+              });
+            }}
+          />
+          <button
+            type="button"
+            title="导出 Markdown"
+            onClick={() =>
+              download(
+                (v.title || "记录") + ".md",
+                "# " + v.title + "\n\n" + v.body,
+              )
+            }
+          >
+            <Download />
+          </button>
+          {v.id && (
+            <button
+              type="button"
+              title="历史版本"
+              onClick={() =>
+                run(async () => {
+                  const rows = await api("history/" + v.id);
+                  if (!rows.length)
+                    alert(
+                      "目前只有一个版本。继续编辑并保存后，这里会显示历史版本。",
+                    );
+                  history(rows);
+                })
+              }
+            >
+              <History /> 版本
+            </button>
+          )}
+        </div>
+      )}
+      {versions.length > 0 && (
+        <select
+          defaultValue=""
+          onChange={(e) => {
+            if (e.target.value !== "") {
+              patch({
+                body: versions[+e.target.value].body,
+                title: versions[+e.target.value].title,
+              });
+              tick(rev + 1);
+            }
+          }}
+        >
+          <option value="">选择历史标题与正文，保存后生效</option>
+          {versions.map((a, i) => (
+            <option key={i} value={i}>
+              {new Date(a.updated).toLocaleString()} · {a.title}
+            </option>
+          ))}
+        </select>
+      )}
+    </>
+  );
+  if (k === "diary" || k === "note")
+    return (
+      <Writer
+        {...{
+          v,
+          patch,
+          quit,
+          busy,
+          submit,
+          draft,
+          fields,
+          tools,
+          raw,
+          toggle,
+          rev,
+        }}
+        insert={() => imageInput.current?.click()}
+        imageHandler={imageHandler}
+      />
+    );
   return (
     <div className="veil">
       <form
@@ -184,265 +471,8 @@ export default function Editor({
               />
             </label>
           )}
-          <div className="pair">
-            {["task", "diary", "event", "project"].includes(k) && (
-              <label>
-                {k === "project" ? "截止日期" : "日期"}
-                <input
-                  type="date"
-                  required={k === "event" || k === "diary"}
-                  value={v.date}
-                  onChange={(e) => patch({ date: e.target.value })}
-                />
-              </label>
-            )}
-            {["task", "event"].includes(k) && (
-              <>
-                <label>
-                  时间
-                  <input
-                    type="time"
-                    value={v.time}
-                    onChange={(e) => patch({ time: e.target.value })}
-                  />
-                </label>
-                <label>
-                  重复
-                  <select
-                    value={v.repeat}
-                    onChange={(e) => patch({ repeat: e.target.value })}
-                  >
-                    <option value="">不重复</option>
-                    {["每天", "每周", "每月"].map((a) => (
-                      <option key={a}>{a}</option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            )}
-            {k === "task" && (
-              <label>
-                优先级
-                <select
-                  value={v.priority}
-                  onChange={(e) => patch({ priority: e.target.value })}
-                >
-                  <option>普通</option>
-                  <option>重要</option>
-                  <option>紧急</option>
-                </select>
-              </label>
-            )}
-            {k === "diary" && (
-              <>
-                <label>
-                  心情
-                  <input
-                    value={v.mood}
-                    placeholder="今天感觉怎样"
-                    onChange={(e) => patch({ mood: e.target.value })}
-                  />
-                </label>
-                <label>
-                  天气
-                  <input
-                    value={v.weather}
-                    onChange={(e) => patch({ weather: e.target.value })}
-                  />
-                </label>
-              </>
-            )}
-            {k === "project" && (
-              <>
-                <label>
-                  进度 · {v.progress}%
-                  <input
-                    type="range"
-                    min="0"
-                    max="100"
-                    value={v.progress}
-                    onChange={(e) => patch({ progress: +e.target.value })}
-                  />
-                </label>
-                {["后台地址", "代码仓库"].map((a) => (
-                  <label key={a}>
-                    {a}
-                    <input
-                      type="url"
-                      value={v.extra[a] || ""}
-                      onChange={(e) =>
-                        patch({ extra: { ...v.extra, [a]: e.target.value } })
-                      }
-                    />
-                  </label>
-                ))}
-              </>
-            )}
-            {k !== "project" && (
-              <label>
-                关联项目
-                <select
-                  value={v.project}
-                  onChange={(e) => patch({ project: e.target.value })}
-                >
-                  <option value="">不关联</option>
-                  {all
-                    .filter((x) => x.kind === "project")
-                    .map((x) => (
-                      <option key={x.id} value={x.id}>
-                        {x.title}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            )}
-            {k === "custom" ? (
-              <label>
-                所属栏目
-                <select
-                  required
-                  value={v.group}
-                  onChange={(e) => patch({ group: e.target.value, extra: {} })}
-                >
-                  <option value="">请选择</option>
-                  {Object.keys(prefs.fields || {}).map((g) => (
-                    <option key={g}>{g}</option>
-                  ))}
-                </select>
-              </label>
-            ) : (
-              <label>
-                {k === "image" ? "相册" : "分类"}
-                <input
-                  list="groups"
-                  value={v.group}
-                  onChange={(e) => patch({ group: e.target.value })}
-                />
-                <datalist id="groups">
-                  {groups.map((a) => (
-                    <option key={a}>{a}</option>
-                  ))}
-                </datalist>
-                {v.group && <Category name={v.group} />}
-              </label>
-            )}
-            <label>
-              标签
-              <input
-                placeholder="空格、逗号或顿号分开"
-                value={v.tags}
-                onChange={(e) => patch({ tags: e.target.value })}
-              />
-              <Tags value={v.tags} style={prefs.tagStyle} />
-            </label>
-            {k === "custom" &&
-              prefs.fields?.[v.group]?.map((a) => (
-                <label key={a}>
-                  {a}
-                  <input
-                    value={v.extra[a] || ""}
-                    onChange={(e) =>
-                      patch({ extra: { ...v.extra, [a]: e.target.value } })
-                    }
-                  />
-                </label>
-              ))}
-          </div>
-          {rich && (
-            <div className="flex gap-3 items-center flex-wrap">
-              <b>正文</b>
-              <button
-                className="chip"
-                type="button"
-                onClick={() => toggle(!raw)}
-              >
-                {raw ? "富文本编辑" : "Markdown"}
-              </button>
-              <button
-                type="button"
-                title="插入图片"
-                onClick={() => imageInput.current?.click()}
-              >
-                <ImagePlus /> 插入图片
-              </button>
-              <input
-                type="file"
-                hidden
-                ref={imageInput}
-                accept="image/jpeg,image/png,image/webp"
-                onChange={(e) => {
-                  const f = e.target.files?.[0];
-                  if (!f) return;
-                  run(async () => {
-                    wait(true);
-                    try {
-                      const data = new FormData();
-                      data.append("photo", f);
-                      const pic = await api("upload", data);
-                      patch({
-                        body: v.body + "\n\n![插图](" + photo(pic.id) + ")\n",
-                      });
-                      tick(rev + 1);
-                      await refresh();
-                    } finally {
-                      wait(false);
-                    }
-                  });
-                }}
-              />
-              <button
-                type="button"
-                title="导出 Markdown"
-                onClick={() =>
-                  download(
-                    (v.title || "记录") + ".md",
-                    "# " + v.title + "\n\n" + v.body,
-                  )
-                }
-              >
-                <Download />
-              </button>
-              {v.id && (
-                <button
-                  type="button"
-                  title="历史版本"
-                  onClick={() =>
-                    run(async () => {
-                      const rows = await api("history/" + v.id);
-                      if (!rows.length)
-                        alert(
-                          "目前只有一个版本。继续编辑并保存后，这里会显示历史版本。",
-                        );
-                      history(rows);
-                    })
-                  }
-                >
-                  <History /> 版本
-                </button>
-              )}
-            </div>
-          )}
-          {versions.length > 0 && (
-            <select
-              defaultValue=""
-              onChange={(e) => {
-                if (e.target.value !== "") {
-                  patch({
-                    body: versions[+e.target.value].body,
-                    title: versions[+e.target.value].title,
-                  });
-                  tick(rev + 1);
-                }
-              }}
-            >
-              <option value="">选择历史标题与正文，保存后生效</option>
-              {versions.map((a, i) => (
-                <option key={i} value={i}>
-                  {new Date(a.updated).toLocaleString()} · {a.title}
-                </option>
-              ))}
-            </select>
-          )}
+          {fields}
+          {tools}
           {rich && !raw ? (
             <Rich
               key={rev}

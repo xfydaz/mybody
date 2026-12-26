@@ -1,0 +1,299 @@
+/* Keep the scroll container independent from the keyboard and the formatting rail. */
+html:has(.writer-layer),
+body:has(.writer-layer) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+.writer-layer {
+  height: 100dvh;
+  bottom: auto;
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+.modal.writer {
+  position: relative;
+  max-width: 928px;
+  height: 100%;
+  max-height: 100%;
+  padding: 0;
+  --rail: 58px;
+  --nav: 70px;
+  --gutter: clamp(22px, 6vw, 86px);
+  background: #faf9f3;
+}
+.writer-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
+  height: var(--nav);
+  padding: env(safe-area-inset-top) 22px 0 14px;
+  border-bottom: 1px solid #e7e2d8;
+}
+.writer .square {
+  width: 42px;
+  height: 42px;
+}
+.writer-info {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.5;
+}
+.writer-info small {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.writer-nav .primary {
+  padding: 6px 19px;
+  min-height: 38px;
+}
+.writer .writer-nav button[aria-expanded="true"] {
+  background: #e3e9db;
+  color: #495e3c;
+}
+.manuscript {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  padding-bottom: var(--rail);
+}
+.paper-scroll {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 18px;
+  scrollbar-color: #d2cdbf transparent;
+  scrollbar-width: thin;
+  overflow-anchor: none;
+}
+.paper {
+  padding: 32px var(--gutter) 0;
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+}
+.paper-meta {
+  align-self: flex-start;
+  max-width: 100%;
+  color: #79735f;
+  font-size: 13px;
+  gap: 7px;
+  min-height: 32px;
+}
+.paper-meta svg {
+  width: 16px;
+  height: 16px;
+}
+.paper-meta span {
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.writer .writing-title {
+  border-radius: 0;
+  font-size: clamp(25px, 3vw, 34px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  padding: 10px 0 15px;
+  border-bottom: 1px solid #e4dfd5;
+  background: none;
+  outline: none;
+}
+.writer .writing-title:focus {
+  border-color: #969073;
+}
+.writer input.writing-title::placeholder {
+  color: #a59f91;
+}
+.writer .rich,
+.writer .rich-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  background: none;
+  border-radius: 0;
+  min-width: 0;
+  padding: 0;
+}
+.writer .tiptap,
+.writer .paper textarea {
+  padding: 18px 0 90px;
+  outline: none;
+  flex: 1 0 auto;
+  line-height: 1.95;
+  font-size: 18px;
+  color: #393833;
+  min-height: 155px;
+  overflow-wrap: anywhere;
+}
+.writer .paper textarea {
+  resize: none;
+  overflow: hidden;
+  background: none;
+  white-space: pre-wrap;
+  font-family: ui-monospace, monospace;
+  font-size: 16px;
+  border-radius: 0;
+}
+.writer .tiptap p {
+  color: inherit;
+  margin: 0 0 0.6em;
+}
+.writer .tiptap p:only-child:has(> br:only-child)::before {
+  content: "从这里开始写…";
+  float: left;
+  height: 0;
+  color: #a29c8e;
+  pointer-events: none;
+}
+.writer .tiptap :is(h1, h2, h3) {
+  margin: 1em 0 0.6em;
+}
+.writer .tiptap a {
+  display: inline;
+  text-decoration: underline;
+  color: #607257;
+}
+.writer .format-row {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: safe center;
+  gap: 8px;
+  background: #f4f1e9;
+  border-top: 1px solid #e3ded3;
+  flex-wrap: nowrap;
+  height: var(--rail);
+  padding: 0 8px env(safe-area-inset-bottom);
+  overflow-x: auto;
+  scrollbar-width: none;
+  z-index: 1;
+}
+.writer .format-row .square:first-child {
+  margin-right: 8px;
+  color: #627052;
+}
+.writer .format-row .square:hover {
+  background: #e1ded1;
+}
+.writer-details:not([hidden]) {
+  position: absolute;
+  inset: var(--nav) 0 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 24px var(--gutter) 48px;
+  gap: 24px;
+  background: #faf9f3;
+  overscroll-behavior: contain;
+}
+.writer-options {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.writer-options button {
+  min-height: 40px;
+}
+.writer-more {
+  display: grid;
+  gap: 18px;
+  border-top: 1px solid var(--line);
+  padding-top: 20px;
+}
+.writer-more button {
+  min-height: 40px;
+  justify-self: start;
+}
+.writer-more select {
+  width: 100%;
+  max-width: 100%;
+}
+.writer-details .pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.writer-details :is(input, select) {
+  font-size: 16px;
+  max-width: 100%;
+}
+@media (max-width: 760px), (max-height: 570px) {
+  .writer-layer {
+    padding: 0;
+    align-items: stretch;
+  }
+  .modal.writer {
+    max-width: none;
+    border-radius: 0;
+    --rail: calc(48px + env(safe-area-inset-bottom));
+    --nav: calc(57px + env(safe-area-inset-top));
+    --gutter: max(20px, env(safe-area-inset-left), env(safe-area-inset-right));
+  }
+  .writer-nav {
+    padding-inline: max(4px, env(safe-area-inset-left))
+      max(12px, env(safe-area-inset-right));
+    gap: 2px;
+  }
+  .writer-nav .primary {
+    padding: 6px 16px;
+    margin-left: 5px;
+  }
+  .writer .square {
+    width: 40px;
+    height: 40px;
+  }
+  .writer-info {
+    font-size: 14px;
+  }
+  .writer-info small {
+    font-size: 11px;
+  }
+  .paper {
+    padding-top: 12px;
+  }
+  .writer .writing-title {
+    padding: 5px 0 12px;
+  }
+  .writer .tiptap,
+  .writer .paper textarea {
+    padding: 13px 0 64px;
+    font-size: 17px;
+    line-height: 1.86;
+  }
+  .writer .format-row {
+    gap: 0;
+    padding-inline: 2px;
+    justify-content: space-evenly;
+  }
+  .writer .format-row .square {
+    width: clamp(34px, 10.8vw, 46px);
+    height: 44px;
+  }
+  .writer .format-row .square:first-child {
+    margin-right: 0;
+  }
+  .writer-details:not([hidden]) {
+    padding-top: 10px;
+    gap: 16px;
+  }
+  .writer-details .pair {
+    gap: 16px 10px;
+  }
+  .writer-details .pair label:last-child {
+    grid-column: 1/-1;
+  }
+}
+@media (max-height: 360px) {
+  .modal.writer {
+    --nav: 49px;
+    --rail: 42px;
+  }
+  .writer .format-row {
+    padding-bottom: 0;
+  }
+}
