@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 210" fill="none" stroke="#544c40" stroke-width="1.65" stroke-linejoin="round" stroke-linecap="round">
+<style>
+@media (prefers-reduced-motion:no-preference) {
+ #flock{animation:glide 9s ease-in-out infinite}
+ #sun{animation:rise 12s ease-in-out infinite}
+ #mist{transform-origin:339px 40px;animation:smoke 5s ease-out infinite}
+ #breeze{animation:drift 13s ease-in-out infinite}
+ @keyframes glide{0%,100%{transform:translate(0,0)}50%{transform:translate(24px,-8px)}}
+ @keyframes smoke{0%{opacity:0;transform:translate(0,9px) scale(.6)}32%{opacity:1}100%{transform:translate(10px,-7px) scale(1.12);opacity:0}}
+ @keyframes rise{0%,100%{transform:translateY(2px)}50%{transform:translateY(-8px)}}
+ @keyframes drift{0%,100%{transform:translateX(-14px)}50%{transform:translateX(14px)}}
+}
+</style>
+<defs>
+ <g id="tree"><path d="M0 0v-22" stroke-width="3"/><path d="M0-110 -11-75 -6-77 -18-53 -11-55 -23-29 -15-31 -26-11Q-3-6 23-12L14-33 21-31 10-58 16-55 6-80 10-79Z" fill="#a6a38b"/><path d="M0-85V-5m0-56-7-8m7 18 7-7m-7 21-12-12M0-24l14-13M0-13l-11-11"/></g>
+ <pattern id="tiles" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="skewX(-30)"><path d="M1 0v10" stroke="#f1eadd" stroke-width="1"/></pattern>
+ <path id="bird" d="M0 0Q7-1 12 6Q12 0 22-4"/>
+ <g id="bush" fill="#d2ccba"><path d="M-25 0q-7-18 8-15 1-22 16-10 13-20 22 6 15 1 5 19Z"/><path d="m0-2-8-12m14 12 8-16"/></g>
+</defs>
+<circle id="sun" cx="340" cy="67" r="47" fill="#dba57c" stroke="none"/>
+<g stroke="#aca493"><path d="M28 172Q156 68 249 117T491 140" fill="#ddd6c7"/><path d="M98 165Q219 156 353 99Q429 68 500 161" fill="#cbc4b0"/><path d="M48 180Q162 147 278 170T490 172" fill="#e7e1d3"/><path id="breeze" d="M52 95h92m-51-6h31m212-33h96m-50-6h37"/></g>
+<g id="flock"><use href="#bird" x="205" y="35"/><use href="#bird" transform="translate(239 24) scale(.65)"/><use href="#bird" transform="translate(241 51) scale(.46)"/>
+</g><use href="#tree" transform="translate(131,173) scale(.7 1.1)"/><use href="#tree" transform="translate(164,173) scale(.93 1.35)"/><use href="#tree" transform="translate(397 177) scale(.9 1.12)"/><use href="#tree" transform="translate(434,177) scale(.7 .86)"/>
+<path d="M186 169V112L234 63 280 111V169Z" fill="#f6f1e5"/><path d="M280 112H377V169H280Z" fill="#dbceb8"/>
+<path d="M318 88V48h16v50" fill="#f2ead8"/><path d="M315 46h22v6h-22Z" fill="#938372"/>
+<path d="M233 60H340L389 119H279Z" fill="#766c5c"/><path d="M233 60H340L389 119H279Z" fill="url(#tiles)"/>
+<path d="M174 119 233 56 292 119H281L233 69 186 119Z" fill="#af8870"/>
+<path d="M223 170v-35a11 11 0 0 1 22 0v35Z" fill="#9a8064"/><circle cx="239" cy="149" r="1.3"/><circle cx="233" cy="100" r="8" fill="#dfbf8d"/><path d="M225 100h16m-8-8v16"/>
+<path d="M302 132h20v21h-20zm39 0h20v21h-20z" fill="#ffe1a6"/><path d="M312 132v21m39-21v21m-49-12h20m19 0h20"/>
+<path id="mist" d="M346 39q-20-6-3-14t1-17M338 37q-10-4-6-10" stroke="#978d7a"/>
+<use href="#bush" x="187" y="171"/><use href="#bush" x="388" y="173"/><use href="#bush" transform="translate(98 177) scale(.63)"/>
+<path d="M59 178Q149 166 218 172m30 0q106-6 226 6M95 187h47m276-1h29m-297-6h26m140 3h46m-133-11q-39 12 0 29m11-29q-14 13 40 29"/>
+</svg>

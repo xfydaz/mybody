@@ -50,6 +50,10 @@ export type Entry = {
 export type Layout = { order: Kind[]; hide: Kind[]; wide: Kind[] };
 export type Preferences = {
   site?: string;
+  provider?: import("./providers").Source;
+  tagStyle?: "soft" | "outline" | "flag" | "dot";
+  motion?: boolean;
+
   layouts?: Record<string, Layout>;
   fields?: Record<string, string[]>;
   prompt?: string;
@@ -59,6 +63,8 @@ export type State = {
   user?: string;
   setup?: boolean;
   items?: Entry[];
+  examples?: string[];
+  colors?: Record<string, number>;
   prefs?: Preferences;
 };
 export function iso(d = new Date()) {

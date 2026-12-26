@@ -146,6 +146,28 @@ test("private local workspace", async (t) => {
   assert.equal(sql.prepare("SELECT count(*) n FROM records").get().n, 5);
   sql.close();
   assert(fs.existsSync(path.join(restored, "images", photo.id)));
+  const demo = { today: "2026-12-26", remove: false };
+  assert.equal((await ok("examples", demo)).added, 18);
+  assert.equal((await ok("examples", demo)).added, 0);
+  const demoState = await ok("state");
+  assert.equal(demoState.examples.length, 18);
+  const sample = demoState.items.find(
+    (x) => demoState.examples.includes(x.id) && x.kind === "note",
+  );
+  await ok("save", { ...sample, title: "保留已修改的示例" });
+  await ok("examples", { ...demo, remove: true });
+  const clean = await ok("state");
+  assert.equal(clean.examples.length, 0);
+  assert(clean.items.some((x) => x.id === sample.id && x.title === "保留已修改的示例"));
+  assert(clean.items.some((x) => x.id === note.id));
+  const server = { provider: "custom", model: "sample-model" };
+  const configured = await ok("providers", {
+    ...server, url: "https://example.com/v1", key: "test-only",
+  });
+  assert(configured.custom.ready);
+  assert(!JSON.stringify(configured).includes("test-only"));
+  const changed = await call("providers", { ...server, url: "https://example.org/v1" });
+  assert.equal(changed.status, 400);
   await ok("logout", {});
   assert.deepEqual(await ok("state"), { setup: false });
   assert.equal((await call("login", account)).status, 200);

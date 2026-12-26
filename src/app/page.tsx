@@ -43,6 +43,10 @@ import {
 import { Widgets, defaults } from "@/components/Widgets";
 import { Calendar } from "@/components/Calendar";
 import Login from "@/components/Login";
+import { Palette, Category, Tags, styles } from "@/components/Tags";
+import { Shelf, Shortcut, ProjectMini } from "@/components/Shelf";
+import { Clock } from "@/components/Clock";
+import { BookDashed } from "lucide-react";
 import Assistant from "@/components/Assistant";
 import Editor from "@/components/Editor";
 const sections: [string, View[]][] = [
@@ -72,6 +76,7 @@ export default function Page() {
   const [view, select] = useState<View>("home"),
     [edit, change] = useState<Entry | null>(null),
     [chat, talk] = useState<Entry>();
+  const [dismiss, hideExamples] = useState(false);
   const [day, pick] = useState(iso()),
     [today, date] = useState(iso()),
     [menu, drawer] = useState(false),
@@ -254,6 +259,43 @@ export default function Page() {
       await api("logout", {});
       location.reload();
     });
+  const hasExamples = !!data.examples?.length;
+  const sampleButton = (
+    <button
+      className="chip sample-btn"
+      disabled={busy}
+      onClick={() =>
+        run(async () => {
+          if (
+            hasExamples &&
+            !confirm("清除未修改的示例？编辑过的示例和你的个人记录会保留。")
+          )
+            return;
+          loading(true);
+          try {
+            const res = await api("examples", {
+              today: iso(),
+              remove: hasExamples,
+            });
+            await refresh();
+            filter("");
+            hideExamples(hasExamples);
+            flash(
+              hasExamples
+                ? "已清除未修改的示例"
+                : "已载入 " + res.added + " 条示例",
+            );
+          } finally {
+            loading(false);
+          }
+        })
+      }
+    >
+      <BookDashed />
+      {hasExamples ? "清除示例" : "载入示例"}
+    </button>
+  );
+  const assistantProps = { all, prefs, update, refresh, trash, run };
   const tasks = of("task")
     .filter((x) => x.date === today || (!x.done && (!x.date || x.date < today)))
     .sort((a, b) => Number(a.done) - Number(b.done));
@@ -338,7 +380,6 @@ export default function Page() {
           {(!compact || !task) && (
             <small>
               {[
-                v.group,
                 v.kind === "project"
                   ? v.progress + "%"
                   : v.kind === "bookmark"
@@ -350,11 +391,20 @@ export default function Page() {
                         : v.kind === "event"
                           ? v.time
                           : excerpt(v) || names[v.kind],
-                compact ? "" : v.tags,
               ]
                 .filter(Boolean)
                 .join(" · ")}
             </small>
+          )}
+          {(!compact || !task) && (v.group || v.tags) && (
+            <span className="row-tags">
+              {v.group && <Category name={v.group} />}
+              <Tags
+                value={v.tags}
+                style={prefs.tagStyle}
+                limit={compact ? 2 : 5}
+              />
+            </span>
           )}
           {v.kind === "project" && <progress value={v.progress} max={100} />}
         </button>
@@ -445,14 +495,19 @@ export default function Page() {
       return rows.length ? (
         <div className="shortcuts">
           {rows.slice(0, 8).map((v) => (
-            <a href={v.url} key={v.id} target="_blank" rel="noreferrer">
-              <span>{v.title.slice(0, 1)}</span>
-              <small>{v.title}</small>
-            </a>
+            <Shortcut v={v} key={v.id} />
           ))}
         </div>
       ) : (
         empty(k, "收藏常去的网站")
+      );
+    if (k === "project" && rows.length)
+      return (
+        <div>
+          {rows.slice(0, 3).map((v) => (
+            <ProjectMini key={v.id} v={v} open={open} />
+          ))}
+        </div>
       );
     if (k === "image" && rows.length)
       return (
@@ -490,6 +545,18 @@ export default function Page() {
                 (!kind || kind === x.kind),
             )
           : of(area);
+    if ((view === "project" || view === "bookmark") && rows.length)
+      return (
+        <Shelf
+          rows={rows}
+          all={all}
+          open={open}
+          group={group}
+          filter={filter}
+          style={prefs.tagStyle}
+          onPin={(v) => run(() => save(v))}
+        />
+      );
     const choices = Array.from(
       new Set([
         ...groups(rows),
@@ -593,7 +660,7 @@ export default function Page() {
                 key={s}
                 onClick={() => filter(s)}
               >
-                {s || "全部分类"}
+                {s ? <Category name={s} /> : "全部分类"}
               </button>
             ))}
           </div>
@@ -648,369 +715,432 @@ export default function Page() {
     .filter((v) => occurrence(v, day))
     .sort((a, b) => a.time.localeCompare(b.time));
   return (
-    <div className="shell">
-      {menu && (
-        <button
-          aria-label="关闭菜单"
-          className="shade"
-          onClick={() => drawer(false)}
-        />
-      )}
-      <aside className={menu ? "visible" : ""}>
-        <button className="brand" onClick={() => nav("home")}>
-          <img src="/icon.svg" alt="" />
-          {site}
-        </button>
-        <nav>
-          {sections.map(([s, links]) => (
-            <div key={s}>
-              <small>{s}</small>
-              {links.map(navItem)}
-            </div>
-          ))}
-        </nav>
-        <div className="profile">
-          <span>{user.slice(0, 1)}</span>
-          <b className="truncate">{user}</b>
-          <button title="退出登录" className="square" onClick={logout}>
-            <LogOut />
-          </button>
-        </div>
-      </aside>
-      <main className="workspace">
-        <header>
+    <Palette.Provider value={data.colors || {}}>
+      <div className={"shell " + (prefs.motion === false ? "still" : "")}>
+        {menu && (
           <button
-            className="square burger"
-            aria-label="菜单"
-            onClick={() => drawer(true)}
-          >
-            <Menu />
+            aria-label="关闭菜单"
+            className="shade"
+            onClick={() => drawer(false)}
+          />
+        )}
+        <aside className={menu ? "visible" : ""}>
+          <button className="brand" onClick={() => nav("home")}>
+            <img src="/icon.svg" alt="" />
+            {site}
           </button>
-          <b>
-            <House />
-            <span>{site}</span>
-            <ChevronRight />
-            <em>{labels[view]}</em>
-          </b>
-          <div className="grow" />
-          <button className="finder" onClick={() => nav("search")}>
-            <Search />
-            <span>搜索空间</span>
-            <kbd>Ctrl K</kbd>
-          </button>
-          {view === "home" && (
-            <button
-              title="自定义首页"
-              className="round"
-              onClick={() => {
-                arrange(mainLayout);
-                customize(!editing);
-              }}
-            >
-              <SlidersHorizontal />
-            </button>
-          )}
-          {view !== "chat" && (
-            <button
-              className="primary"
-              onClick={() => (view in names ? add(view as Kind) : create(true))}
-            >
-              <Plus />
-              {view === "image"
-                ? "上传图片"
-                : "新建" + (view in names ? singular[view as Kind] : "记录")}
-            </button>
-          )}
-        </header>
-        <div className="page" key={view}>
-          {view === "home" ? (
-            <>
-              <div className="banner">
-                <div>
-                  <p>
-                    <CalendarDays />
-                    {dateLabel(new Date(today + "T12:00:00"))}
-                  </p>
-                  <h1>
-                    {greeting}，{user}
-                  </h1>
-                  <p>
-                    {tasks.length - finished
-                      ? "今天还有 " +
-                        (tasks.length - finished) +
-                        " 件待办，按自己的节奏来。"
-                      : "今天的时间，留给想做的事。"}
-                  </p>
-                </div>
-                <img src="/cottage.svg" alt="" />
+          <nav>
+            {sections.map(([s, links]) => (
+              <div key={s}>
+                <small>{s}</small>
+                {links.map(navItem)}
               </div>
-              {editing && (
-                <div className="editbar">
-                  <GripVertical />
-                  拖动卡片排序
-                  {layout.hide.map((k) => (
-                    <Action
-                      title={names[k]}
-                      key={k}
-                      click={() =>
-                        arrange({
-                          ...layout,
-                          hide: layout.hide.filter((x) => x !== k),
-                        })
-                      }
-                    />
-                  ))}
-                  <div className="grow" />
-                  <button className="chip" onClick={() => arrange(defaults)}>
-                    恢复默认
-                  </button>
-                  <button
-                    className="primary"
-                    onClick={() =>
-                      run(async () => {
-                        await update({
-                          layouts: { ...prefs.layouts, [device]: layout },
-                        });
-                        customize(false);
-                      })
+            ))}
+          </nav>
+          <div className="profile">
+            <span>{user.slice(0, 1)}</span>
+            <b className="truncate">{user}</b>
+            <button title="退出登录" className="square" onClick={logout}>
+              <LogOut />
+            </button>
+          </div>
+        </aside>
+        <main className="workspace">
+          <header>
+            <button
+              className="square burger"
+              aria-label="菜单"
+              onClick={() => drawer(true)}
+            >
+              <Menu />
+            </button>
+            <b>
+              <House />
+              <span>{site}</span>
+              <ChevronRight />
+              <em>{labels[view]}</em>
+            </b>
+            <div className="grow" />
+            <button className="finder" onClick={() => nav("search")}>
+              <Search />
+              <span>搜索空间</span>
+              <kbd>Ctrl K</kbd>
+            </button>
+            {view === "home" && (
+              <button
+                title="自定义首页"
+                className="round"
+                onClick={() => {
+                  arrange(mainLayout);
+                  customize(!editing);
+                }}
+              >
+                <SlidersHorizontal />
+              </button>
+            )}
+            {view !== "chat" && (
+              <button
+                className="primary"
+                onClick={() =>
+                  view in names ? add(view as Kind) : create(true)
+                }
+              >
+                <Plus />
+                {view === "image"
+                  ? "上传图片"
+                  : "新建" + (view in names ? singular[view as Kind] : "记录")}
+              </button>
+            )}
+          </header>
+          <div className="page" key={view}>
+            {view === "home" ? (
+              <>
+                <div className="banner">
+                  <div>
+                    <p>
+                      <CalendarDays />
+                      {dateLabel(new Date(today + "T12:00:00"))}
+                      <Clock />
+                    </p>
+                    <h1>
+                      {greeting}，{user}
+                    </h1>
+                    <p>
+                      {tasks.length - finished
+                        ? "今天还有 " +
+                          (tasks.length - finished) +
+                          " 件待办，按自己的节奏来。"
+                        : "今天的时间，留给想做的事。"}
+                    </p>
+                  </div>
+                  <img
+                    src={
+                      prefs.motion === false
+                        ? "/cottage.svg"
+                        : "/cottage-live.svg"
                     }
-                  >
-                    保存布局
-                  </button>
+                    alt=""
+                  />
                 </div>
-              )}
-              <Widgets
-                edit={editing}
-                layout={editing ? layout : mainLayout}
-                update={arrange}
-                go={nav}
-                more={add}
-                render={widget}
-              />
-            </>
-          ) : (
-            <>
-              <div className="sectiontitle">
-                <h1>{labels[view]}</h1>
-                {view in names && (
-                  <small>{of(view as Kind).length} 条记录</small>
-                )}
-              </div>
-              {view === "event" ? (
-                <div className="agenda">
-                  <section className="panel">
-                    <Calendar items={all} day={day} pick={pick} />
-                  </section>
-                  <section className="panel">
-                    <div className="tilehead">
-                      <h2>{dateLabel(new Date(day + "T12:00:00"))}</h2>
-                      <Action title="待办" click={() => add("task")} />
-                    </div>
-                    {dayRows.length
-                      ? dayRows.map((v) => row(v))
-                      : empty("event", "这一天还没有安排")}
-                  </section>
-                </div>
-              ) : view === "chat" ? (
-                <Assistant
-                  all={all}
-                  prefs={prefs}
-                  update={update}
-                  refresh={refresh}
-                  initial={chat}
-                  trash={trash}
-                  run={run}
-                />
-              ) : view === "settings" ? (
-                <div className="settings">
-                  <form
-                    className="panel stack"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const site = String(
-                        new FormData(e.currentTarget).get("site"),
-                      );
-                      run(() => update({ site }));
-                    }}
-                  >
-                    <h2>空间名称</h2>
-                    <input
-                      name="site"
-                      maxLength={20}
-                      defaultValue={site}
-                      required
-                    />
-                    <button className="primary">保存名称</button>
-                  </form>
-                  <div className="panel stack">
-                    <h2>数据与备份</h2>
+                <Assistant {...assistantProps} compact expand={open} />
+                {(!items.length || hasExamples) && !dismiss && (
+                  <div className="sample-bar">
                     <small>
-                      备份含完整数据库和图片，保存在本机数据目录的 backups
-                      文件夹。
+                      {hasExamples
+                        ? "正在展示示例，可随时清除。"
+                        : "第一次使用？先看看填好内容的效果。"}
                     </small>
+                    {sampleButton}
+                    <button title="收起提示" onClick={() => hideExamples(true)}>
+                      <X />
+                    </button>
+                  </div>
+                )}
+                {editing && (
+                  <div className="editbar">
+                    <GripVertical />
+                    拖动卡片排序
+                    {layout.hide.map((k) => (
+                      <Action
+                        title={names[k]}
+                        key={k}
+                        click={() =>
+                          arrange({
+                            ...layout,
+                            hide: layout.hide.filter((x) => x !== k),
+                          })
+                        }
+                      />
+                    ))}
+                    <div className="grow" />
+                    <button className="chip" onClick={() => arrange(defaults)}>
+                      恢复默认
+                    </button>
                     <button
                       className="primary"
-                      disabled={busy}
                       onClick={() =>
                         run(async () => {
-                          loading(true);
-                          try {
-                            await api("backup", {});
-                            await refresh();
-                            flash("本地备份已完成");
-                          } finally {
-                            loading(false);
-                          }
+                          await update({
+                            layouts: { ...prefs.layouts, [device]: layout },
+                          });
+                          customize(false);
                         })
                       }
                     >
-                      {busy ? "备份中…" : "立即备份"}
-                    </button>
-                    {data.backups?.[0] && (
-                      <small>最新备份 · {data.backups[0]}</small>
-                    )}
-                    <button
-                      className="chip"
-                      onClick={() =>
-                        download(
-                          "hub-" + today + ".json",
-                          JSON.stringify({ items, prefs }, null, 2),
-                        )
-                      }
-                    >
-                      <Download />
-                      导出记录 JSON（不含图片文件）
+                      保存布局
                     </button>
                   </div>
-                  <form
-                    className="panel stack"
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const form = e.currentTarget,
-                        fields = Object.fromEntries(new FormData(form));
-                      run(async () => {
-                        await api("password", { ...fields, name: user });
-                        form.reset();
-                        flash("密码已更新，其他会话已退出");
-                      });
-                    }}
-                  >
-                    <h2>更改密码</h2>
-                    <input
-                      type="password"
-                      autoComplete="current-password"
-                      required
-                      name="old"
-                      placeholder="原密码"
-                    />
-                    <input
-                      type="password"
-                      autoComplete="new-password"
-                      minLength={10}
-                      maxLength={128}
-                      required
-                      name="password"
-                      placeholder="新密码，至少 10 位"
-                    />
-                    <button className="chip">更新密码</button>
-                  </form>
-                  <div className="panel stack">
-                    <h2>本地账号</h2>
-                    <p>{user}</p>
-                    <button className="chip" onClick={logout}>
-                      <LogOut />
-                      退出登录
-                    </button>
-                  </div>
+                )}
+                <Widgets
+                  edit={editing}
+                  layout={editing ? layout : mainLayout}
+                  update={arrange}
+                  go={nav}
+                  more={add}
+                  render={widget}
+                />
+              </>
+            ) : (
+              <>
+                <div className="sectiontitle">
+                  <h1>{labels[view]}</h1>
+                  {view in names && (
+                    <small>{of(view as Kind).length} 条记录</small>
+                  )}
                 </div>
-              ) : (
-                collection()
-              )}
-            </>
-          )}
+                {view === "event" ? (
+                  <div className="agenda">
+                    <section className="panel">
+                      <Calendar items={all} day={day} pick={pick} />
+                    </section>
+                    <section className="panel">
+                      <div className="tilehead">
+                        <h2>{dateLabel(new Date(day + "T12:00:00"))}</h2>
+                        <Action title="待办" click={() => add("task")} />
+                      </div>
+                      {dayRows.length
+                        ? dayRows.map((v) => row(v))
+                        : empty("event", "这一天还没有安排")}
+                    </section>
+                  </div>
+                ) : view === "chat" ? (
+                  <Assistant
+                    all={all}
+                    prefs={prefs}
+                    update={update}
+                    refresh={refresh}
+                    initial={chat}
+                    trash={trash}
+                    run={run}
+                  />
+                ) : view === "settings" ? (
+                  <div className="settings">
+                    <div className="panel stack">
+                      <h2>标签外观</h2>
+                      <div className="tag-options">
+                        {(Object.keys(styles) as (keyof typeof styles)[]).map(
+                          (t) => (
+                            <button
+                              className={
+                                (prefs.tagStyle || "soft") === t ? "chosen" : ""
+                              }
+                              key={t}
+                              onClick={() => run(() => update({ tagStyle: t }))}
+                            >
+                              <Tags value="设计 旅行" style={t} />
+                              {styles[t]}
+                            </button>
+                          ),
+                        )}
+                      </div>
+                    </div>
+                    <div className="panel stack">
+                      <h2>动态效果与示例</h2>
+                      <button
+                        role="switch"
+                        aria-checked={prefs.motion !== false}
+                        className="chip"
+                        onClick={() =>
+                          run(() => update({ motion: prefs.motion === false }))
+                        }
+                      >
+                        动态效果 ·{" "}
+                        {prefs.motion === false ? "已关闭" : "已开启"}
+                      </button>
+                      <small>
+                        跟随系统的减少动态效果偏好。示例包括项目、网址、任务、笔记、日记和日程，清除时保留修改过的内容。
+                      </small>
+                      {sampleButton}
+                    </div>
+                    <form
+                      className="panel stack"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const site = String(
+                          new FormData(e.currentTarget).get("site"),
+                        );
+                        run(() => update({ site }));
+                      }}
+                    >
+                      <h2>空间名称</h2>
+                      <input
+                        name="site"
+                        maxLength={20}
+                        defaultValue={site}
+                        required
+                      />
+                      <button className="primary">保存名称</button>
+                    </form>
+                    <div className="panel stack">
+                      <h2>数据与备份</h2>
+                      <small>
+                        备份含完整数据库和图片，保存在本机数据目录的 backups
+                        文件夹。
+                      </small>
+                      <button
+                        className="primary"
+                        disabled={busy}
+                        onClick={() =>
+                          run(async () => {
+                            loading(true);
+                            try {
+                              await api("backup", {});
+                              await refresh();
+                              flash("本地备份已完成");
+                            } finally {
+                              loading(false);
+                            }
+                          })
+                        }
+                      >
+                        {busy ? "备份中…" : "立即备份"}
+                      </button>
+                      {data.backups?.[0] && (
+                        <small>最新备份 · {data.backups[0]}</small>
+                      )}
+                      <button
+                        className="chip"
+                        onClick={() =>
+                          download(
+                            "hub-" + today + ".json",
+                            JSON.stringify({ items, prefs }, null, 2),
+                          )
+                        }
+                      >
+                        <Download />
+                        导出记录 JSON（不含图片文件）
+                      </button>
+                    </div>
+                    <form
+                      className="panel stack"
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const form = e.currentTarget,
+                          fields = Object.fromEntries(new FormData(form));
+                        run(async () => {
+                          await api("password", { ...fields, name: user });
+                          form.reset();
+                          flash("密码已更新，其他会话已退出");
+                        });
+                      }}
+                    >
+                      <h2>更改密码</h2>
+                      <input
+                        type="password"
+                        autoComplete="current-password"
+                        required
+                        name="old"
+                        placeholder="原密码"
+                      />
+                      <input
+                        type="password"
+                        autoComplete="new-password"
+                        minLength={10}
+                        maxLength={128}
+                        required
+                        name="password"
+                        placeholder="新密码，至少 10 位"
+                      />
+                      <button className="chip">更新密码</button>
+                    </form>
+                    <div className="panel stack">
+                      <h2>本地账号</h2>
+                      <p>{user}</p>
+                      <button className="chip" onClick={logout}>
+                        <LogOut />
+                        退出登录
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  collection()
+                )}
+              </>
+            )}
+          </div>
+        </main>
+        <div className="mobile">
+          {mobile.map(navItem)}
+          <button onClick={() => drawer(true)}>
+            <Ellipsis />
+            更多
+          </button>
         </div>
-      </main>
-      <div className="mobile">
-        {mobile.map(navItem)}
-        <button onClick={() => drawer(true)}>
-          <Ellipsis />
-          更多
-        </button>
-      </div>
-      <input
-        ref={upload}
-        hidden
-        type="file"
-        multiple
-        accept="image/jpeg,image/webp,image/png"
-        onChange={(e) => {
-          const files = Array.from(e.target.files || []);
-          e.target.value = "";
-          run(async () => {
-            try {
-              for (const f of files) {
-                flash("正在上传 " + f.name);
-                const d = new FormData();
-                d.append("photo", f);
-                const v = await api("upload", d);
-                if (group && view === "image")
-                  await api("save", { ...v, group });
+        <input
+          ref={upload}
+          hidden
+          type="file"
+          multiple
+          accept="image/jpeg,image/webp,image/png"
+          onChange={(e) => {
+            const files = Array.from(e.target.files || []);
+            e.target.value = "";
+            run(async () => {
+              try {
+                for (const f of files) {
+                  flash("正在上传 " + f.name);
+                  const d = new FormData();
+                  d.append("photo", f);
+                  const v = await api("upload", d);
+                  if (group && view === "image")
+                    await api("save", { ...v, group });
+                }
+                flash("已保存 " + files.length + " 张图片");
+              } finally {
+                await refresh();
               }
-              flash("已保存 " + files.length + " 张图片");
-            } finally {
-              await refresh();
-            }
-          });
-        }}
-      />
-      {adding && (
-        <div className="veil" onClick={() => create(false)}>
-          <div
-            role="dialog"
-            className="modal small"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="bar">
-              <h2>新建记录</h2>
-              <button aria-label="关闭" onClick={() => create(false)}>
-                <X />
-              </button>
-            </div>
-            <div className="addgrid">
-              {(Object.keys(names) as Kind[])
-                .filter((k) => k !== "chat")
-                .map((k) => {
-                  const Icon = icons[k];
-                  return (
-                    <button key={k} onClick={() => add(k)}>
-                      <Icon />
-                      {singular[k]}
-                    </button>
-                  );
-                })}
+            });
+          }}
+        />
+        {adding && (
+          <div className="veil" onClick={() => create(false)}>
+            <div
+              role="dialog"
+              className="modal small"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="bar">
+                <h2>新建记录</h2>
+                <button aria-label="关闭" onClick={() => create(false)}>
+                  <X />
+                </button>
+              </div>
+              <div className="addgrid">
+                {(Object.keys(names) as Kind[])
+                  .filter((k) => k !== "chat")
+                  .map((k) => {
+                    const Icon = icons[k];
+                    return (
+                      <button key={k} onClick={() => add(k)}>
+                        <Icon />
+                        {singular[k]}
+                      </button>
+                    );
+                  })}
+              </div>
             </div>
           </div>
-        </div>
-      )}
-      {edit && (
-        <Editor
-          key={edit.id || edit.kind}
-          init={edit}
-          all={all}
-          prefs={prefs}
-          run={run}
-          close={() => change(null)}
-          refresh={refresh}
-          save={save}
-          trash={trash}
-          open={open}
-        />
-      )}
-      {notice && (
-        <div key={notice} className="toast" role="status">
-          {notice}
-        </div>
-      )}
-    </div>
+        )}
+        {edit && (
+          <Editor
+            key={edit.id || edit.kind}
+            init={edit}
+            all={all}
+            prefs={prefs}
+            run={run}
+            close={() => change(null)}
+            refresh={refresh}
+            save={save}
+            trash={trash}
+            open={open}
+          />
+        )}
+        {notice && (
+          <div key={notice} className="toast" role="status">
+            {notice}
+          </div>
+        )}
+      </div>
+    </Palette.Provider>
   );
 }

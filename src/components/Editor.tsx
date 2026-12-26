@@ -1,4 +1,5 @@
 "use client";
+import { Tags, Category } from "./Tags";
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -322,15 +323,17 @@ export default function Editor({
                     <option key={a}>{a}</option>
                   ))}
                 </datalist>
+                {v.group && <Category name={v.group} />}
               </label>
             )}
             <label>
               标签
               <input
-                placeholder="用空格分开"
+                placeholder="空格、逗号或顿号分开"
                 value={v.tags}
                 onChange={(e) => patch({ tags: e.target.value })}
               />
+              <Tags value={v.tags} style={prefs.tagStyle} />
             </label>
             {k === "custom" &&
               prefs.fields?.[v.group]?.map((a) => (

@@ -97,6 +97,9 @@ const fields = z.record(
   z.array(z.string().min(1).max(60)).max(36),
 );
 export const preferences = z.object({
+  provider: z.enum(["ollama", "deepseek", "openai", "custom"]).optional(),
+  tagStyle: z.enum(["soft", "outline", "flag", "dot"]).optional(),
+  motion: z.boolean().optional(),
   site: z.string().trim().min(1).max(20).optional(),
   fields: fields.optional(),
   layouts: z
@@ -216,4 +219,29 @@ export function search(term: string) {
     )
     .all(match ? '"' + term.replaceAll('"', '""') + '"' : term)
     .map((x) => x.id);
+}
+// A stable assignment per category, including categories from older databases.
+export function palette(entries: Entry[]) {
+  const sql = db();
+  sql.exec(
+    "CREATE TABLE IF NOT EXISTS palette (name TEXT PRIMARY KEY,hue INTEGER NOT NULL)",
+  );
+  const map = new Map(
+    sql
+      .prepare("SELECT name,hue FROM palette")
+      .all()
+      .map((x) => [String(x.name), Number(x.hue)]),
+  );
+  const colors = [155, 24, 218, 275, 46, 343, 187, 98, 247, 314, 66, 5];
+  const labels = Array.from(
+    new Set(entries.map((v) => v.group).filter(Boolean)),
+  ).sort();
+  for (const name of labels) {
+    if (map.has(name)) continue;
+    const i = map.size;
+    const hue = i < colors.length ? colors[i] : Math.round(i * 137.508) % 360;
+    sql.prepare("INSERT OR IGNORE INTO palette VALUES(?,?)").run(name, hue);
+    map.set(name, hue);
+  }
+  return Object.fromEntries(map);
 }

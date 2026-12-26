@@ -1,3 +1,6 @@
+import { palette } from "@/lib/db";
+import { cloudChat, configure, publicConfigs } from "@/lib/cloud";
+import { exampleIds, examples } from "@/lib/examples";
 import { NextRequest, NextResponse } from "next/server";
 import {
   randomBytes,
@@ -88,6 +91,8 @@ async function handle(
         user: user.name,
         prefs: JSON.parse(user.prefs),
         items: list(),
+        examples: exampleIds(),
+        colors: palette(list()),
         backups,
       });
     }
@@ -139,6 +144,14 @@ async function handle(
       return res;
     }
     if (!user || !signed) throw new Problem("请重新登录", 401);
+    if (op === "providers")
+      return json(post ? configure(await req.json()) : publicConfigs());
+    if (post && op === "examples") {
+      const input = z
+        .object({ remove: z.boolean(), today: z.iso.date() })
+        .parse(await req.json());
+      return json(examples(input.remove, input.today));
+    }
     const ollama = async (path: string, payload?: unknown) => {
       const base = new URL(process.env.OLLAMA_URL || "http://127.0.0.1:11434");
       if (
@@ -265,9 +278,19 @@ async function handle(
     const body = await req.json();
     if (op === "chat") {
       const model = z.string().min(1).max(160).parse(body.model);
-      if (/cloud/i.test(model)) throw new Problem("请选择本地模型");
+
       const chat = messages.parse(body.messages);
       const prompt = z.string().max(6000).parse(body.prompt);
+      if (body.provider && body.provider !== "ollama")
+        return cloudChat(
+          body.provider,
+          model,
+          prompt,
+          chat,
+          body.url,
+          req.signal,
+        );
+      if (/cloud/i.test(model)) throw new Problem("请选择本地模型");
       const r = await ollama("/api/chat", {
         model,
         stream: true,
