@@ -42,7 +42,9 @@ if [[ ! -x $base/node/bin/node ]]; then
    mv runtime "$base/node"
   )
 fi
-export PATH="$base/node/bin:/usr/bin:/bin"
+# Keep the system administration directories: Ubuntu installs runuser in /usr/sbin.
+export PATH="$base/node/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+command -v runuser >/dev/null || { echo "runuser is missing from the deployment PATH"; exit 1; }
 release=$(mktemp -d "$base/releases/build.XXXXXXXX")
 cp -R src public scripts package.json package-lock.json tsconfig.json next.config.mjs postcss.config.mjs "$release/"
 chown -R mybody:mybody "$release"
