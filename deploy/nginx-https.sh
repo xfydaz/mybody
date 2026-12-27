@@ -7,13 +7,26 @@ cd "$(dirname "$0")/.."
 domain=${1:-}
 [[ $EUID == 0 && $domain =~ ^([a-z0-9][a-z0-9-]*\.)+[a-z]{2,}$ && ${#domain} -le 253 ]] || { echo "Usage: sudo bash deploy/nginx-https.sh home.example.com"; exit 1; }
 fail(){ echo "未完成：$*" >&2; exit 1; }
-for cmd in curl openssl nginx systemctl getent mktemp; do command -v "$cmd" >/dev/null || fail "缺少 $cmd"; done
+for cmd in curl openssl nginx systemctl getent mktemp ip ss; do command -v "$cmd" >/dev/null || fail "缺少 $cmd"; done
 systemctl is-active --quiet nginx || fail "未检测到系统 nginx.service 正在运行。请检查服务名称。"
 systemctl is-active --quiet mybody || fail "mybody.service 尚未运行"
 state_url="https://$domain/api/state"
 state(){ curl -fsS --noproxy '*' --connect-timeout 5 --max-time 15 "$@" | grep -Eq '"setup":(true|false)'; }
 curl -fsS --noproxy '*' --connect-timeout 3 --max-time 10 -H "Host: $domain" -H "X-Forwarded-Proto: https" http://127.0.0.1:3210/api/state |grep -Eq '"setup":(true|false)' || fail "应用接口未通过本机检查，请检查 mybody.service"
-if state --resolve "$domain:443:127.0.0.1" "$state_url"; then
+# An explicit address listener can take precedence over the wildcard listener.
+# Try loopback and the server's own IPv4 interfaces, including cloud NAT targets.
+mapfile -t addresses < <({ printf '127.0.0.1\n'; ip -4 -o addr show scope global | awk '{sub(/\/.*/,"",$4); print $4}'; } | awk 'NF && !seen[$0]++' | head -n 10)
+local_state(){
+  local addr
+  for addr in "${addresses[@]}"; do
+    if state --resolve "$domain:443:$addr" "$state_url" 2>/dev/null; then
+      echo "HTTPS 本机校验通过 ($addr)"
+      return 0
+    fi
+  done
+  return 1
+}
+if local_state; then
   state "$state_url" || fail "本机 HTTPS 已正常，公网访问未验证。请检查 DNS 和 443 端口。"
   echo "网站已响应 $state_url"
   exit 0
@@ -88,9 +101,32 @@ write_http http >"$work/http.conf"
 apply "$work/http.conf"
 probe=$(openssl rand -hex 16)
 printf '%s' "$probe" > "$challenge/$probe"
-if ! curl -fsS --noproxy '*' --resolve "$domain:80:127.0.0.1" --max-time 8 "http://$domain/.well-known/acme-challenge/$probe" | grep -Fxq "$probe"; then
+probe_ok=0
+# nginx reload returns before all old workers have drained. Retry first, then
+# issue only if the exact challenge file is returned by at least one address.
+for attempt in {1..8}; do
+  for addr in "${addresses[@]}"; do
+    if curl -fsS --noproxy '*' --resolve "$domain:80:$addr" --connect-timeout 2 --max-time 4 "http://$domain/.well-known/acme-challenge/$probe" 2>/dev/null | grep -Fxq "$probe"; then
+      echo "HTTP 验证路径正常 ($addr)"
+      probe_ok=1
+      break 2
+    fi
+  done
+  sleep 1
+done
+if [[ $probe_ok != 1 ]]; then
+  echo "诊断：Nginx 监听地址"
+  ss -ltn '( sport = :80 or sport = :443 )' || true
+  for addr in "${addresses[@]}"; do
+    printf '%s: ' "$addr"
+    curl -sS --noproxy '*' --resolve "$domain:80:$addr" --connect-timeout 2 --max-time 4 -o /dev/null -w 'HTTP %{http_code}\n' "http://$domain/.well-known/acme-challenge/$probe" || true
+  done
+  echo "诊断：验证目录权限"
+  if command -v namei >/dev/null; then namei -l "$challenge/$probe" || true; else ls -ld "$webroot" "$challenge" "$challenge/$probe"; fi
+  echo "诊断：配置是否实际被 Nginx 读取"
+  nginx -T 2>/dev/null | grep -F "# configuration file $site:" || true
   rm -f -- "$challenge/$probe"
-  fail "本机 HTTP 验证路径未生效"
+  fail "本机 HTTP 验证路径仍未生效，未申请证书。请检查上述诊断结果。"
 fi
 rm -f -- "$challenge/$probe"
 echo "[3/4] 申请证书。如果提示邮箱或服务条款，请在终端确认。"
@@ -112,7 +148,12 @@ echo "[4/4] 启用 HTTPS 反向代理"
   echo '}'
 } > "$work/tls.conf"
 apply "$work/tls.conf"
-if ! state --resolve "$domain:443:127.0.0.1" "$state_url"; then
+tls_ok=0
+for attempt in {1..8}; do
+  if local_state; then tls_ok=1; break; fi
+  sleep 1
+done
+if [[ $tls_ok != 1 ]]; then
   apply "$work/http.conf"
   fail "HTTPS 本机校验失败，已恢复到 ACME 验证站点"
 fi
