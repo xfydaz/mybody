@@ -52,6 +52,16 @@
 
 在宝塔终端使用时，脚本会直接管理独立的 Nginx 配置文件和 systemd 服务，不会向面板数据库写入站点记录。若目标域名已有宝塔站点，可在原站点配置 HTTPS、将根路径代理至 `http://127.0.0.1:3210`，保留原 Host 并传递 X-Forwarded-Proto。不要创建重名站点。未配置 GitHub 触发更新，后续部署仍需运行发布命令。
 
+### 已启动应用，但缺少 HTTPS 证书
+
+若使用 Ubuntu 系统 Nginx（即使宝塔没有识别到），并且 mybody.service 已经运行，可执行：
+
+```bash
+sudo bash deploy/nginx-https.sh home.example.com
+```
+
+此入口不会重新构建或重启应用。它会检查域名和现有 Nginx 配置，在 /etc/nginx/conf.d 创建独立站点，使用 Certbot 的 HTTP-01 webroot 方式申请证书，并配置 HTTPS 反向代理和续签后的 Nginx reload。需先将域名解析至该服务器，并确保公网 TCP 80 和 443 可达。如果 Certbot 提示确认服务条款或提供邮箱，请在自己的终端操作。若申请失败，保留 ACME 验证站点供重试，不通过明文 HTTP 暴露应用。已有同名站点不会被覆盖。
+
 ## 备份和恢复
 
 安装目录内执行 npm run backup 或在设置中点击「立即备份」。完整快照在数据目录的 backups 下，包含数据库、账号密码哈希和图片，不含登录会话。请妥善保管并定期复制到另一个安全磁盘。在恢复前停止服务并把原数据目录改名保留。指定新的空路径进行试恢复更稳妥。
