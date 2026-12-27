@@ -44,6 +44,12 @@
 3. 仅首次在服务器私密终端运行 `sudo grep '^HUB_SETUP_CODE=' /etc/mybody/server.env`，将等号后的初始化码填入 HTTPS 注册页。不要把它发到聊天或提交到 GitHub。创建首个账号后注册关闭。
 4. 服务数据保存在 /var/lib/mybody。备份目录是 /var/lib/mybody/backups。请另行保管 /etc/mybody/server.env 和 API 密钥文件。查看运行日志可用 `sudo journalctl -u mybody -n 50`。服务器变量 HUB_ORIGIN 是不带尾斜杠的完整 HTTPS 来源地址。
 
+### 通过 SSH 发布到现有 Nginx
+
+在 Ubuntu 的项目目录执行 `sudo bash deploy/publish.sh home.example.com`，把示例域名换成目标域名。这个入口包含上面的应用安装步骤。它只适用于使用系统 Nginx、默认 conf.d 目录且已经配有覆盖目标域名的有效证书的服务器。脚本不会申请证书、修改 DNS、开放防火墙端口或上传本地数据。使用单独的子域名，先确保没有现有业务占用它。
+
+若只看到 Upstream OK，说明应用已启动，仍需验证 HTTPS。脚本遇到已有配置、证书不匹配或自定义代理会停止自动配置。新增配置未通过测试或本机 HTTPS 检查时，脚本会移除自己新增的配置并重载原站点。首次访问前请从自己的设备验证域名指向和证书，初始化码只在自己的终端中查看。
+
 ## 备份和恢复
 
 安装目录内执行 npm run backup 或在设置中点击「立即备份」。完整快照在数据目录的 backups 下，包含数据库、账号密码哈希和图片，不含登录会话。请妥善保管并定期复制到另一个安全磁盘。在恢复前停止服务并把原数据目录改名保留。指定新的空路径进行试恢复更稳妥。
